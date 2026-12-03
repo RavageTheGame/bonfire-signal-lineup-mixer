@@ -1,10 +1,9 @@
 import { Client } from "@notionhq/client";
 import { blocksToBodyHtml, type NotionBlock } from "./blocks-to-html";
 import { ensureNotionToken } from "./notion-token-store";
-import { PIECE_PROPS, peopleNameToPartnerKey } from "./piece-schema";
+import { PIECE_PROPS, peopleNameToPartnerKey, readFieldNotesCompany, readPieceTextProperty } from "./piece-schema";
 import type { Piece, PiecesPayload } from "./types";
 import { belongsToIssue, requireActiveIssue } from "./issue-workflow";
-import { readPullQuoteProperty } from "./pull-quote";
 import { isAvailableCandidate, normalizeEditorialDecision } from "./editorial-decision";
 import { readDraftLineupProperty, resolveDraftLineup } from "./draft-lineup";
 import { readIssueDraftSnapshot } from "./issue-draft-writeback";
@@ -231,6 +230,8 @@ export async function loadPiecesLive(opts?: { force?: boolean }): Promise<Pieces
     }
     const issueIds = PIECE_PROPS.relatedIssue.flatMap((name) => propRelationIds(props, name));
     if (!belongsToIssue(issueIds, activeIssue.id)) return null;
+    const fieldNotesCompany = type === "Field Notes" ? readFieldNotesCompany(props) : "";
+    if (type === "Field Notes" && !fieldNotesCompany) return null;
     const title = propTitle(props, PIECE_PROPS.title);
 
     let bodyHtml = "";
@@ -252,7 +253,8 @@ export async function loadPiecesLive(opts?: { force?: boolean }): Promise<Pieces
     const piece: Piece = {
       id: page.id,
       title,
-      partner: type === "Field Notes" ? "Anonymous" : propPartnerKey(props),
+      partner: type === "Field Notes" ? "" : propPartnerKey(props),
+      ...(fieldNotesCompany && { fieldNotesCompany }),
       type,
       status: propSelect(props, PIECE_PROPS.status) || "Draft",
       editorialDecision: normalizeEditorialDecision(propSelect(props, PIECE_PROPS.editorialDecision)),
@@ -261,7 +263,7 @@ export async function loadPiecesLive(opts?: { force?: boolean }): Promise<Pieces
       url: page.url || `https://www.notion.so/${page.id.replace(/-/g, "")}`,
       hasBody,
       bodyHtml,
-      pullQuote: readPullQuoteProperty(props, PIECE_PROPS.pullQuote),
+      pullQuote: readPieceTextProperty(props, PIECE_PROPS.pullQuote),
       options,
       optionBodies,
       lastEditedTime: page.last_edited_time,

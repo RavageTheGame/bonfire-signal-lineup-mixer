@@ -38,6 +38,7 @@ function fixture() {
       properties: { Name: { type: "title", title: rich(`Piece ${index + 1}`) }, Type: select(index === 0 ? "Big Idea" : index === 5 ? "Field Notes" : "Team take"),
         Status: select("Approved"), "Editorial decision": select("Keep"), "Related Issue": { type: "relation", relation: [{ id: issueId }] },
         People: { type: "people", people: voices[index] ? [{ name: voices[index] }] : [] },
+        "Field Notes company": { type: "rich_text", rich_text: index === 5 ? rich("Example Company") : [] },
         "Pull quote": { type: "rich_text", rich_text: rich("A supported quotation.") }, "Source notes": { type: "rich_text", rich_text: rich("Never touch provenance.") } } });
     trees.set(id, [block(`draft-${index}`, "heading_2", "Draft body"),
       ...(index === 0 ? [block(`byline-${index}`, "paragraph", "Jen Richard, Principal")] : []),
@@ -161,10 +162,23 @@ test("save assembles current server bodies and commits only the canonical issue 
   const region = locateIssueDraftRegion(f.trees.get(issueId).filter((item) => !item.archived));
   const content = region.content.map((item) => (item[item.type].rich_text || []).map((text) => text.text?.content || "").join(""));
   assert.equal(content.filter((text) => text === "Jen Richard, Principal").length, 1);
+  assert.equal(content[content.indexOf("Piece 6") + 1], "Example Company");
   assert.equal(region.content.filter((item) => item.type === "quote").length, 2);
   assert.ok(content.includes("First paragraph. A supported quotation."));
   assert.ok(content.includes("Early-stage B2B from the inside."));
   assert.ok(!f.writes.some((request) => request.block_id?.startsWith("para-")));
+});
+
+test("a Field Note requiring company attribution cannot replace a saved draft", async () => {
+  for (const company of ["", "Anonymous", "Stealth"]) {
+    const f = fixture();
+    f.pages.get(ids[5]).properties["Field Notes company"].rich_text = rich(company);
+    await assert.rejects(saveIssueDraft(f.client, issueId, f.input(), config), {
+      message: "Choose a Field Note with a named company",
+      status: 409,
+    });
+    assert.deepEqual(f.writes, []);
+  }
 });
 
 test("legacy mixed append responses never grant ownership of existing boundaries, notes or overview", async () => {

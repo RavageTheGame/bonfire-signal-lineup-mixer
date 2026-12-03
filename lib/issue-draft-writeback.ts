@@ -4,8 +4,8 @@ import { blocksToBodyHtml, type NotionBlock } from "./blocks-to-html";
 import { htmlToNotionBlocks, type NotionRichText } from "./html-notion";
 import { stripLeadingByline } from "./byline";
 import { isAvailableCandidate } from "./editorial-decision";
-import { peopleNameToPartnerKey, PIECE_PROPS } from "./piece-schema";
-import { readPullQuoteProperty, withPullQuote } from "./pull-quote";
+import { peopleNameToPartnerKey, PIECE_PROPS, readFieldNotesCompany, readPieceTextProperty } from "./piece-schema";
+import { withPullQuote } from "./pull-quote";
 
 export const DRAFT_LINEUP_PROPERTY = "Draft lineup";
 export const DRAFT_HEADING = "Newsletter draft";
@@ -33,6 +33,7 @@ export type DraftPiece = {
   id: string;
   title: string;
   partner: string;
+  fieldNotesCompany?: string;
   type: string;
   bodyHtml: string;
   pullQuote: string;
@@ -193,6 +194,7 @@ export function renderIssueDraftBlocks(issueTitle: string, pieces: DraftPiece[])
   const [view, ...rest] = pieces;
   const team = rest.slice(0, 4);
   const field = pieces[5];
+  if (!field.fieldNotesCompany) throw new IssueDraftError("Choose a Field Note with a named company", 409);
   const body = (piece: DraftPiece) => {
     const prose = piece.type === "Big Idea" ? stripLeadingByline(piece.bodyHtml, name(piece, true)) : piece.bodyHtml;
     const rendered = piece.type === "Team take" ? prose
@@ -209,7 +211,7 @@ export function renderIssueDraftBlocks(issueTitle: string, pieces: DraftPiece[])
     heading("02 From the Bonfire Team"),
     ...team.flatMap((piece) => [paragraph(piece.partner.toUpperCase()), heading(piece.title, 3), ...body(piece)]),
     heading("03 Field Notes from the Portfolio"),
-    heading(field.title, 3), ...body(field),
+    heading(field.title, 3), paragraph(field.fieldNotesCompany), ...body(field),
     heading("Building an AI-native B2B company?"),
     paragraph("We lead seed rounds and invest $2 to $6 million. If that sounds like you, tell us what you're building."),
     paragraph("Share your company", "https://bonfireventures.fillout.com/t/oDd8NpWYHhus"),
@@ -260,14 +262,16 @@ async function loadPiece(notion: NotionClient, id: string, expectedType: string,
   if (!title) throw new IssueDraftError("A selected Piece has no title", 409);
   const names = props[PIECE_PROPS.people]?.type === "people" ? props[PIECE_PROPS.people].people || [] : [];
   const personName = names.map((person: { name?: string }) => person.name?.trim()).find(Boolean);
-  const partner = expectedType === "Field Notes" ? "Anonymous" : peopleNameToPartnerKey(personName || select(props[PIECE_PROPS.partnerLegacy]));
+  const fieldNotesCompany = expectedType === "Field Notes" ? readFieldNotesCompany(props) : undefined;
+  if (expectedType === "Field Notes" && !fieldNotesCompany) throw new IssueDraftError("Choose a Field Note with a named company", 409);
+  const partner = expectedType === "Field Notes" ? "" : peopleNameToPartnerKey(personName || select(props[PIECE_PROPS.partnerLegacy]));
   if (expectedType !== "Field Notes" && (!partner || ["TBD", "Anonymous"].includes(partner))) throw new IssueDraftError("A selected contributor needs a named voice", 409);
   const extracted = blocksToBodyHtml(await fetchTree(notion, page.id), { title });
   if (!extracted.bodyHtml.trim()) throw new IssueDraftError("Every selected Piece needs a saved draft body", 409);
   const selected = extracted.optionBodies.find((option) => /^draft body$/i.test(option.label) && option.bodyHtml.trim())
     || extracted.optionBodies.find((option) => option.bodyHtml.trim());
-  return { id: page.id, title, partner, type: expectedType, bodyHtml: extracted.bodyHtml,
-    pullQuote: readPullQuoteProperty(props, PIECE_PROPS.pullQuote), optionCount: extracted.optionBodies.length, sectionLabel: selected?.label || "Draft" };
+  return { id: page.id, title, partner, fieldNotesCompany, type: expectedType, bodyHtml: extracted.bodyHtml,
+    pullQuote: readPieceTextProperty(props, PIECE_PROPS.pullQuote), optionCount: extracted.optionBodies.length, sectionLabel: selected?.label || "Draft" };
 }
 
 async function parallelEach<T>(items: T[], fn: (value: T) => Promise<void>): Promise<void> {

@@ -12,12 +12,24 @@ export const PIECE_PROPS = {
   status: "Status",
   editorialDecision: "Editorial decision",
   pullQuote: "Pull quote",
+  fieldNotesCompany: "Field Notes company",
   /** Current person property (replaces legacy Partner select). */
   people: "People",
   /** Legacy fallback if a workspace still has the select. */
   partnerLegacy: "Partner",
   relatedIssue: ["Related Issue", "Related Issue 1"],
 } as const;
+
+export function readPieceTextProperty(props: Record<string, any>, name: string): string {
+  const property = props[name];
+  if (property?.type !== "rich_text" || !Array.isArray(property.rich_text)) return "";
+  return property.rich_text.map((part: { plain_text?: string }) => part.plain_text || "").join("").trim();
+}
+
+export function readFieldNotesCompany(props: Record<string, any>): string {
+  const name = readPieceTextProperty(props, PIECE_PROPS.fieldNotesCompany);
+  return /^(?:anonymous|tbd|unknown|stealth|withheld|(?:a )?(?:bonfire )?portfolio company)$/i.test(name) ? "" : name;
+}
 
 /**
  * Body copy lives in the page editor under these section labels

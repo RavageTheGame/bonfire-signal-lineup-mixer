@@ -11,6 +11,7 @@ export type Piece = {
   id: string;
   title: string;
   partner: string;
+  fieldNotesCompany?: string;
   type: PieceType | string;
   status: string;
   /** Editorial curation is independent of partner approval in Status. */
