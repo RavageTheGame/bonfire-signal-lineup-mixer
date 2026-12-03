@@ -8,7 +8,6 @@ import { readPullQuoteProperty } from "./pull-quote";
 import { isAvailableCandidate, normalizeEditorialDecision } from "./editorial-decision";
 import { readDraftLineupProperty, resolveDraftLineup } from "./draft-lineup";
 import { readIssueDraftSnapshot } from "./issue-draft-writeback";
-import { editorAccessConfigured } from "./editor-access";
 import { issueHasGenerated } from "./issue-generation";
 import { GENERATION_REQUEST_PROPERTY } from "./generation-request";
 
@@ -133,6 +132,8 @@ async function loadActiveIssue(notion: Client) {
   const page = requireActiveIssue(result.results) as any;
   const props = page.properties || {};
   const titleKey = Object.keys(props).find((key) => props[key]?.type === "title") || "Name";
+  const generationProperty = props["Generation status"];
+  const generationAvailable = generationProperty?.type === "select" || generationProperty?.type === "status";
   let draftRevision = "";
   let draftUnavailableReason = "";
   try {
@@ -149,8 +150,8 @@ async function loadActiveIssue(notion: Client) {
     generationStatus: propSelect(props, "Generation status"),
     active: true,
     hasGenerated: issueHasGenerated(props),
-    generationAvailable: editorAccessConfigured(),
-    scopedGenerationAvailable: editorAccessConfigured() && props[GENERATION_REQUEST_PROPERTY]?.type === "rich_text",
+    generationAvailable,
+    scopedGenerationAvailable: generationAvailable && props[GENERATION_REQUEST_PROPERTY]?.type === "rich_text",
     draftRevision,
     draftUnavailableReason,
   };

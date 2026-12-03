@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { editorAccessConfigured, requireEditorAccess } from "../lib/editor-access.ts";
+import { issueRequest } from "../lib/issue-request.ts";
 
 // Match the app bundler's resolution of extensionless TypeScript imports.
 registerHooks({ resolve(specifier, context, nextResolve) {
@@ -63,25 +63,20 @@ function fixture() {
   return { client, issue, issues, piece, writes, schema };
 }
 
-test("editor-only actions fail closed unless configured and presented with the exact key", () => {
-  const previous = process.env.SIGNAL_EDITOR_KEY;
-  const key = "test-key-1234567890-1234567890-1234567890";
-  const request = (value) => new Request("https://example.com/api/issues", value ? { headers: { "X-Signal-Editor-Key": value } } : {});
-  try {
-    for (const unconfigured of ["", "short"]) {
-      process.env.SIGNAL_EDITOR_KEY = unconfigured;
-      assert.equal(editorAccessConfigured(), false);
-      assert.throws(() => requireEditorAccess(request(key)), { status: 503 });
-    }
-    process.env.SIGNAL_EDITOR_KEY = key;
-    assert.equal(editorAccessConfigured(), true);
-    assert.throws(() => requireEditorAccess(request()), { status: 401 });
-    assert.throws(() => requireEditorAccess(request(key.toUpperCase())), { status: 401 });
-    assert.doesNotThrow(() => requireEditorAccess(request(key)));
-  } finally {
-    if (previous === undefined) delete process.env.SIGNAL_EDITOR_KEY;
-    else process.env.SIGNAL_EDITOR_KEY = previous;
-  }
+test("visitors can browse history and request a section without a credential header", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    requests.push({ path, ...options, headers: [...new Headers(options.headers)] });
+    return options.method === "GET" ? Response.json({ issues: [] }) : Response.json({ status: "Queued" }, { status: 202 });
+  });
+  const generationPath = `/api/issues/${issueId}/generate`;
+  const section = { mode: "section", section: "Team take" };
+  assert.deepEqual(await issueRequest("/api/issues", "Could not read past drafts"), { issues: [] });
+  assert.deepEqual(await issueRequest(generationPath, "Could not queue Bonnie", section), { status: "Queued" });
+  assert.deepEqual(requests, [
+    { path: "/api/issues", method: "GET", headers: [], body: undefined, cache: "no-store" },
+    { path: generationPath, method: "POST", headers: [["content-type", "application/json"]], body: JSON.stringify(section), cache: "no-store" },
+  ]);
 });
 
 test("generation accepts only the requested mode, supported destination and source identifier", () => {
