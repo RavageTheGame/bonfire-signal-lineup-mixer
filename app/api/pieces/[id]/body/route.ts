@@ -1,18 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { blocksToBodyHtml, type NotionBlock } from "@/lib/blocks-to-html";
-import { updatePieceBodyInNotion } from "@/lib/body-writeback";
-import { normalizeEditorHtml } from "@/lib/html-notion";
+import { parsePieceEdit, PieceEditError, savePieceEdit, type SavedPieceContent } from "@/lib/piece-edit";
 import {
   ensureNotionClient,
   fetchPieceBlockTree,
   invalidatePiecesCache,
-  loadPieceTitle,
+  SIGNAL_ISSUES_DB,
+  SIGNAL_PIECES_DB,
 } from "@/lib/notion-pieces";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+function responseContent(content: SavedPieceContent) {
+  return {
+    ...content,
+    hasBody: Boolean(content.bodyHtml.trim()) || content.optionBodies.some((option) => Boolean(option.bodyHtml.trim())),
+    options: content.optionBodies.map((option) => option.label),
+  };
+}
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const { id: pageId } = await context.params;
@@ -32,41 +39,29 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     );
   }
 
-  let payload: { bodyHtml?: string; sectionLabel?: string | null };
+  let payload: unknown;
   try {
     payload = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const bodyHtml = normalizeEditorHtml(String(payload.bodyHtml || ""));
-  const preferredSection = payload.sectionLabel ? String(payload.sectionLabel) : null;
-
   try {
-    const title = await loadPieceTitle(notion, pageId);
-    const result = await updatePieceBodyInNotion(notion, pageId, bodyHtml, {
-      preferredSection,
+    const result = await savePieceEdit(notion, pageId, parsePieceEdit(payload), {
+      piecesDatabaseId: SIGNAL_PIECES_DB,
+      issuesDatabaseId: SIGNAL_ISSUES_DB,
       fetchBlockTree: (rootId) => fetchPieceBlockTree(notion, rootId),
-      blocksToBodyHtml: (blocks: NotionBlock[], opts) => blocksToBodyHtml(blocks, opts),
-      title: title || undefined,
     });
 
     invalidatePiecesCache();
 
-    return NextResponse.json({
-      ok: true,
-      id: pageId,
-      bodyHtml: result.bodyHtml,
-      hasBody:
-        Boolean(result.bodyHtml.trim()) ||
-        result.optionBodies.some((o) => Boolean(o.bodyHtml.trim())),
-      sectionLabel: result.sectionLabel,
-      createdSection: result.createdSection,
-      replacedCount: result.replacedCount,
-      optionBodies: result.optionBodies,
-      options: result.optionBodies.map((o) => o.label),
-    });
+    return NextResponse.json({ ok: true, id: pageId, ...responseContent(result) });
   } catch (error) {
+    invalidatePiecesCache();
+    if (error instanceof PieceEditError) {
+      return NextResponse.json({ error: error.message,
+        ...(error.savedContent && { savedContent: responseContent(error.savedContent) }) }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to save body to Notion";
     return NextResponse.json({ error: message }, { status: 500 });
   }

@@ -1,14 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { normalizeEditorHtml } from "@/lib/html-notion";
-import { withPullQuote } from "@/lib/pull-quote";
+import { containsPullQuote, optionSupportsPullQuote, withPullQuote } from "@/lib/pull-quote";
 import { canonicalBodyOption } from "@/lib/body-option";
 
 export type OptionBody = {
   label: string;
   bodyHtml: string;
 };
+
+export type SavedDraft = {
+  bodyHtml: string;
+  hasBody: boolean;
+  optionBodies: OptionBody[];
+  options: string[];
+  pullQuote?: string;
+};
+
+type SaveResponse = SavedDraft & { sectionLabel?: string | null; createdSection?: boolean };
 
 type EditableBodyProps = {
   pieceId: string;
@@ -19,12 +29,7 @@ type EditableBodyProps = {
   canEdit: boolean;
   onEditingChange?: (pieceId: string, editing: boolean) => void;
   onCanonicalOptionChange?: (pieceId: string, isCanonical: boolean) => void;
-  onSaved: (next: {
-    bodyHtml: string;
-    hasBody: boolean;
-    optionBodies: OptionBody[];
-    options: string[];
-  }) => void;
+  onSaved: (next: SavedDraft) => void;
   onFlash: (message: string) => void;
 };
 
@@ -70,7 +75,11 @@ export function EditableBody({
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [draftQuote, setDraftQuote] = useState("");
+  const calloutId = useId();
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const originalBody = useRef("");
+  const originalQuote = useRef("");
 
   useEffect(() => {
     onEditingChange?.(pieceId, editing);
@@ -97,11 +106,13 @@ export function EditableBody({
     return () => onCanonicalOptionChange?.(pieceId, true);
   }, [activeLabel, canonicalLabel, onCanonicalOptionChange, pieceId]);
   const showToggle = resolvedOptions.length > 1;
+  const canEditCallout = pullQuote !== undefined && optionSupportsPullQuote(activeLabel, resolvedOptions.length);
   const previewHtml = withPullQuote(activeHtml, pullQuote, active?.label || "", resolvedOptions.length);
 
   useEffect(() => {
     if (!editing || !editorRef.current) return;
     editorRef.current.innerHTML = activeHtml?.trim() ? activeHtml : "<p><br></p>";
+    originalBody.current = normalizeEditorHtml(editorRef.current.innerHTML);
     editorRef.current.focus();
     // Seed when entering edit mode or switching options while editing
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,6 +124,8 @@ export function EditableBody({
       return;
     }
     setError("");
+    originalQuote.current = pullQuote?.trim() ?? "";
+    setDraftQuote(originalQuote.current);
     setEditing(true);
   };
 
@@ -136,33 +149,49 @@ export function EditableBody({
     if (!canEdit || saving) return;
     const html = normalizeEditorHtml(editorRef.current?.innerHTML || "");
     const sectionLabel = active?.label || selectedLabel || null;
+    const bodyChanged = html !== originalBody.current;
+    const quote = draftQuote.trim();
+    const quoteChanged = canEditCallout && quote !== originalQuote.current;
+    if (!bodyChanged && !quoteChanged) {
+      cancel();
+      return;
+    }
+    if (quoteChanged && quote && !containsPullQuote(html, quote)) {
+      setError("Use an exact excerpt from the current draft for the callout.");
+      return;
+    }
+
+    const applySavedContent = (saved: SaveResponse) => {
+      onSaved({ bodyHtml: saved.bodyHtml, hasBody: saved.hasBody,
+        optionBodies: saved.optionBodies, options: saved.options,
+        ...(typeof saved.pullQuote === "string" && { pullQuote: saved.pullQuote }) });
+      if (saved.sectionLabel) setSelectedLabel(saved.sectionLabel);
+    };
+
     setSaving(true);
     setError("");
     try {
       const res = await fetch(`/api/pieces/${encodeURIComponent(pieceId)}/body`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bodyHtml: html, sectionLabel }),
+        body: JSON.stringify({ sectionLabel,
+          ...(bodyChanged && { bodyHtml: html }),
+          ...(quoteChanged && { pullQuote: { text: quote, previousText: originalQuote.current } }) }),
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (payload.savedContent) {
+          originalBody.current = html;
+          originalQuote.current = payload.savedContent.pullQuote;
+          applySavedContent(payload.savedContent);
+        }
         throw new Error(payload.error || `Save failed (${res.status})`);
       }
-      const nextBodies: OptionBody[] = Array.isArray(payload.optionBodies)
-        ? payload.optionBodies
-        : resolvedOptions.map((o) =>
-            o.label === sectionLabel ? { ...o, bodyHtml: payload.bodyHtml || html } : o,
-          );
-      onSaved({
-        bodyHtml: payload.bodyHtml || html,
-        hasBody: Boolean(payload.hasBody ?? (payload.bodyHtml || html).trim()),
-        optionBodies: nextBodies,
-        options: nextBodies.map((o) => o.label),
-      });
-      if (payload.sectionLabel) setSelectedLabel(payload.sectionLabel);
+      applySavedContent(payload);
       setEditing(false);
       onFlash(
-        payload.createdSection
+        quoteChanged ? (bodyChanged ? "Saved draft and callout to Notion" : "Saved callout to Notion")
+        : payload.createdSection
           ? "Saved — created Draft body in Notion"
           : `Saved ${shortLabel(payload.sectionLabel || sectionLabel || "body")} to Notion`,
       );
@@ -187,6 +216,7 @@ export function EditableBody({
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                disabled={saving}
                 className={`option-toggle__btn${selected ? " is-on" : ""}`}
                 onClick={() => selectOption(opt.label)}
               >
@@ -199,15 +229,25 @@ export function EditableBody({
       ) : null}
 
       {editing ? (
-        <div
-          ref={editorRef}
-          className={`body-copy body-editor ${fieldMode ? "field" : ""}`}
-          contentEditable
-          suppressContentEditableWarning
-          role="textbox"
-          aria-multiline="true"
-          aria-label={`Edit ${shortLabel(selectedLabel)}`}
-        />
+        <>
+          <div
+            ref={editorRef}
+            className={`body-copy body-editor ${fieldMode ? "field" : ""}`}
+            contentEditable={!saving}
+            suppressContentEditableWarning
+            role="textbox"
+            aria-multiline="true"
+            aria-label={`Edit ${shortLabel(selectedLabel)}`}
+          />
+          {canEditCallout ? (
+            <div className="body-edit__callout">
+              <label htmlFor={calloutId}>Callout</label>
+              <textarea id={calloutId} aria-describedby={`${calloutId}-hint`} value={draftQuote} rows={2} maxLength={2000}
+                onChange={(event) => setDraftQuote(event.target.value)} disabled={saving} />
+              <span id={`${calloutId}-hint`}>Use an excerpt from the draft. Clear the field to remove the callout.</span>
+            </div>
+          ) : null}
+        </>
       ) : activeHtml.trim() ? (
         <div
           className={`body-copy ${fieldMode ? "field" : ""}`}
@@ -247,7 +287,7 @@ export function EditableBody({
                 : "Add draft body"}
           </button>
         )}
-        {error ? <span className="body-edit__err">{error}</span> : null}
+        {error ? <span className="body-edit__err" role="alert">{error}</span> : null}
       </div>
     </div>
   );

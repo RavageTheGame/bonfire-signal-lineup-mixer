@@ -49,16 +49,6 @@ export async function fetchPieceBlockTree(
   return fetchBlockTree(notion, rootId);
 }
 
-export async function loadPieceTitle(notion: Client, pageId: string): Promise<string | null> {
-  try {
-    const page = await notion.pages.retrieve({ page_id: pageId });
-    const props = (page as any).properties || {};
-    return propTitle(props, PIECE_PROPS.title);
-  } catch {
-    return null;
-  }
-}
-
 function propSelect(props: Record<string, any>, name: string): string {
   const p = props[name];
   if (!p) return "";
