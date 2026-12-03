@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readPullQuoteProperty, withPullQuote } from "../lib/pull-quote.ts";
-import { PIECE_PROPS } from "../lib/piece-schema.ts";
+import { withPullQuote } from "../lib/pull-quote.ts";
+import { PIECE_PROPS, readPieceTextProperty } from "../lib/piece-schema.ts";
 
 test("reads a split Notion Pull quote text property without rich formatting", () => {
   const props = {
@@ -13,9 +13,9 @@ test("reads a split Notion Pull quote text property without rich formatting", ()
       ],
     },
   };
-  assert.equal(readPullQuoteProperty(props, PIECE_PROPS.pullQuote), "A useful observation.");
-  assert.equal(readPullQuoteProperty({}, PIECE_PROPS.pullQuote), "");
-  assert.equal(readPullQuoteProperty({ "Pull quote": { type: "select" } }, PIECE_PROPS.pullQuote), "");
+  assert.equal(readPieceTextProperty(props, PIECE_PROPS.pullQuote), "A useful observation.");
+  assert.equal(readPieceTextProperty({}, PIECE_PROPS.pullQuote), "");
+  assert.equal(readPieceTextProperty({ "Pull quote": { type: "select" } }, PIECE_PROPS.pullQuote), "");
 });
 
 test("adds one display quote after the second paragraph without changing source copy", () => {

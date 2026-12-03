@@ -27,6 +27,11 @@ Type, People, Related Issue, and copy under a `Draft body` heading. Existing Opt
 toggles remain supported. The mixer continues to provide picking, previewing, and
 body editing.
 
+Field Notes name the company in the draft and in the `Field Notes company` text
+property. The mixer displays that attribution in the picker, preview and saved
+issue. Bonnie chooses a different story when the company is in stealth, has
+asked for anonymity or has another known restriction on attribution.
+
 The active Issue's hidden `Draft lineup` rich-text property records the exact
 newsletter choices as JSON, with `bigIdeaId`, ordered `teamTakeIds`, and
 `fieldNoteId`. The API resolves these IDs against that issue's available Pieces

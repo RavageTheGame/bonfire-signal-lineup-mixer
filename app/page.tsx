@@ -15,6 +15,7 @@ type Piece = {
   id: string;
   title: string;
   partner: string;
+  fieldNotesCompany?: string;
   status: string;
   type: string;
   section: "view" | "team" | "field";
@@ -108,7 +109,6 @@ const PARTNERS: Record<string, { full: string; title: string; url: string }> = {
   Loren: { full: "Loren", title: "", url: "" },
   Brian: { full: "Brian", title: "", url: "" },
   Deb: { full: "Deb Goldstein", title: "", url: "" },
-  Anonymous: { full: "A Bonfire portfolio company", title: "", url: "" },
   TBD: { full: "TBD", title: "", url: "" },
 };
 
@@ -140,7 +140,6 @@ function partnerMeta(key: string) {
 
 function partnerByline(item: Piece, forBigIdea: boolean) {
   const meta = partnerMeta(item.partner);
-  if (item.partner === "Anonymous") return meta.full;
   if (forBigIdea && meta.title) return `${meta.full}, ${meta.title}`;
   return meta.full;
 }
@@ -167,6 +166,7 @@ function normalizePieces(payload: { pieces?: any[] }): Piece[] {
         id: item.id,
         title: item.title,
         partner: item.partner || "TBD",
+        fieldNotesCompany: typeof item.fieldNotesCompany === "string" ? item.fieldNotesCompany : undefined,
         status: item.status || "Draft",
         type: item.type,
         section: TYPE_TO_SECTION[item.type],
@@ -517,7 +517,6 @@ export default function MixerPage() {
     };
     push(view);
     team.forEach(push);
-    push(field);
     return ordered;
   };
 
@@ -879,7 +878,7 @@ export default function MixerPage() {
                                 <span>
                                   <span className="option-title">{item.title}</span>
                                   <span className="meta">
-                                    <span className="pill">{partnerDisplayName(item) || item.partner}</span>
+                                    <span className="pill">{item.fieldNotesCompany || partnerDisplayName(item) || item.partner}</span>
                                     <span className={`pill ${item.status === "Approved" ? "approved" : ""}`}>
                                       {item.status}
                                     </span>
@@ -1003,10 +1002,7 @@ export default function MixerPage() {
                   ),
                   "",
                   `Field Notes from the Portfolio: ${
-                    field
-                      ? field.title +
-                        (field.partner === "Anonymous" ? "" : ` | ${partnerByline(field, false)}`)
-                      : "[open]"
+                    field ? `${field.title} | ${field.fieldNotesCompany}` : "[open]"
                   }`,
                   "",
                   `In this issue: ${names.join(" · ") || "[none yet]"}`,
@@ -1114,9 +1110,7 @@ export default function MixerPage() {
                   {field ? (
                     <div data-refresh-anchor={field.id}>
                       <h2 className="field">{field.title}</h2>
-                      {field.partner !== "Anonymous" ? (
-                        <p className="byline">{partnerByline(field, false)},</p>
-                      ) : null}
+                      <p className="byline">{field.fieldNotesCompany}</p>
                       {bodyOrPending(field, true)}
                     </div>
                   ) : (

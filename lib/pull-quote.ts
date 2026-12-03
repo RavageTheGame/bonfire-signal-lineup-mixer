@@ -1,16 +1,3 @@
-/** Plain text stored separately from the editable draft body in Notion. */
-export function readPullQuoteProperty(
-  props: Record<string, any>,
-  propertyName: string,
-): string {
-  const property = props[propertyName];
-  if (property?.type !== "rich_text" || !Array.isArray(property.rich_text)) return "";
-  return property.rich_text
-    .map((part: { plain_text?: string }) => part.plain_text || "")
-    .join("")
-    .trim();
-}
-
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
