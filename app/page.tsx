@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EditableBody } from "./components/EditableBody";
+import { EditableBody, type SavedDraft } from "./components/EditableBody";
 import { IssueDraftControls } from "./components/IssueDraftControls";
 import { useScopedGenerationControls } from "./components/ScopedGenerationControls";
 import "./mixer.css";
@@ -651,12 +651,7 @@ export default function MixerPage() {
 
   const applyBodySave = (
     pieceId: string,
-    next: {
-      bodyHtml: string;
-      hasBody: boolean;
-      optionBodies: { label: string; bodyHtml: string }[];
-      options: string[];
-    },
+    next: SavedDraft,
   ) => {
     localRevision.current += 1;
     forceFreshAfterMutation.current = true;
@@ -665,10 +660,7 @@ export default function MixerPage() {
         piece.id === pieceId
           ? {
               ...piece,
-              bodyHtml: next.bodyHtml,
-              hasBody: next.hasBody,
-              optionBodies: next.optionBodies,
-              options: next.options,
+              ...next,
             }
           : piece,
       ),

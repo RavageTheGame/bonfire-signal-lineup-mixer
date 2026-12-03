@@ -64,8 +64,8 @@ Bonnie can set the optional plain-text `Pull quote` property on a Piece. The
 Bonfire View and Field Notes previews place it after the second paragraph (or
 after the only paragraph for a short draft), using the existing serif quote
 treatment. Empty properties render nothing. Team takes keep their compact layout.
-Pull quotes are separate from body editing and remain editable in Notion; saving
-the article body in the mixer never copies the display quote into it. For older
+Use **Callout** in the inline editor to set or clear the Piece's pull quote.
+Saving an edited callout alone updates its Notion property. For older
 multi-option Pieces, a Piece-level quote appears only with the canonical
 `Draft body`, so it cannot leak into an unrelated alternate option.
 The quote must be an exact excerpt of current body copy. If an edit removes or

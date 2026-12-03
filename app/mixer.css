@@ -933,6 +933,38 @@ h1 {
   margin-top: 2px;
 }
 
+.body-edit__callout {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.body-edit__callout label {
+  font-weight: 700;
+}
+
+.body-edit__callout textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--navy);
+  font: 22px/1.35 var(--serif);
+  resize: vertical;
+}
+
+.body-edit__callout textarea:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.body-edit__callout span {
+  color: var(--body-2);
+  font-size: 12px;
+}
+
 .body-edit__btn {
   appearance: none;
   border: 1px solid var(--rule-2);

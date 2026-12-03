@@ -29,7 +29,7 @@ function normalizedText(text: string): string {
 }
 
 /** Match current prose, allowing inline formatting but never joining distinct blocks. */
-function containsExcerpt(bodyHtml: string, quote: string): boolean {
+export function containsPullQuote(bodyHtml: string, quote: string): boolean {
   const excerpt = normalizedText(quote);
   return bodyHtml
     .replace(/<!--[\s\S]*?-->/g, "")
@@ -38,6 +38,10 @@ function containsExcerpt(bodyHtml: string, quote: string): boolean {
       const text = block.replace(/<br\b[^>]*>/gi, " ").replace(/<[^>]*>/g, "");
       return normalizedText(decodeEntities(text)).includes(excerpt);
     });
+}
+
+export function optionSupportsPullQuote(sectionLabel: string | null | undefined, optionCount: number): boolean {
+  return optionCount <= 1 || /^draft body$/i.test(sectionLabel ?? "");
 }
 
 /** Presentation only. Never use this HTML to seed the editor or save a body. */
@@ -50,9 +54,9 @@ export function withPullQuote(
   const quote = pullQuote?.trim();
   if (!quote || !bodyHtml.trim()) return bodyHtml;
   // A Piece-level quote belongs to the canonical draft, not an alternate option.
-  if (optionCount > 1 && !/^draft body$/i.test(sectionLabel.trim())) return bodyHtml;
+  if (!optionSupportsPullQuote(sectionLabel.trim(), optionCount)) return bodyHtml;
   // Human edits can retire an excerpt. Preserve metadata, but hide stale display copy.
-  if (!containsExcerpt(bodyHtml, quote)) return bodyHtml;
+  if (!containsPullQuote(bodyHtml, quote)) return bodyHtml;
 
   const quoteHtml = `<blockquote class="pull-quote">${escapeHtml(quote)}</blockquote>`;
   const paragraphEnds = [...bodyHtml.matchAll(/<\/p>/gi)];

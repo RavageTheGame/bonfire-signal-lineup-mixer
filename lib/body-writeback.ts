@@ -8,6 +8,8 @@ import type { NotionBlock } from "./blocks-to-html";
 import { htmlToNotionBlocks, type NotionAppendBlock } from "./html-notion";
 import { isBodySection, isStopSection } from "./piece-schema";
 
+type NotionBlocks = Pick<Client, "blocks">;
+
 export type BodyWriteTarget = {
   /** Block (or page) id that should own the draft paragraphs. */
   parentId: string;
@@ -120,7 +122,7 @@ export function locateBodyWriteTarget(
   };
 }
 
-async function archiveBlocks(notion: Client, ids: string[]): Promise<void> {
+async function archiveBlocks(notion: NotionBlocks, ids: string[]): Promise<void> {
   // Notion archives one block at a time; keep concurrency modest.
   const queue = [...ids];
   const workers = Array.from({ length: Math.min(4, queue.length || 1) }, async () => {
@@ -137,7 +139,7 @@ async function archiveBlocks(notion: Client, ids: string[]): Promise<void> {
   await Promise.all(workers);
 }
 
-async function appendBlocks(notion: Client, parentId: string, children: NotionAppendBlock[]): Promise<void> {
+async function appendBlocks(notion: NotionBlocks, parentId: string, children: NotionAppendBlock[]): Promise<void> {
   // Notion allows max 100 children per append
   for (let i = 0; i < children.length; i += 100) {
     const chunk = children.slice(i, i + 100);
@@ -149,7 +151,7 @@ async function appendBlocks(notion: Client, parentId: string, children: NotionAp
 }
 
 async function ensureDraftBodySection(
-  notion: Client,
+  notion: NotionBlocks,
   pageId: string,
 ): Promise<BodyWriteTarget> {
   const created = await notion.blocks.children.append({
@@ -188,7 +190,7 @@ export type UpdatePieceBodyResult = {
  * Leaves Sources / Confidentiality / Provenance alone.
  */
 export async function updatePieceBodyInNotion(
-  notion: Client,
+  notion: NotionBlocks,
   pageId: string,
   bodyHtml: string,
   opts?: {
