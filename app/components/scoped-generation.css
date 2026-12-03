@@ -23,7 +23,6 @@
   margin: 0;
 }
 
-.piece-generation-dialog input,
 .piece-generation-dialog select {
   width: 100%;
   padding: 8px 10px;
@@ -44,4 +43,16 @@
   flex: 0 0 auto;
   align-self: center;
   margin-inline-end: 12px;
+}
+
+.piece-move[draggable="true"] { cursor: grab; }
+.piece-move[draggable="true"]:active { cursor: grabbing; }
+
+.section-card.is-drop-target {
+  outline: 2px dashed var(--section-ink, var(--navy));
+  outline-offset: -3px;
+}
+
+.scoped-generation-feedback {
+  padding: 0 12px 10px;
 }

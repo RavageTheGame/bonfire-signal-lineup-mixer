@@ -83,4 +83,6 @@ Open http://localhost:3000
 
 ## Notion embed
 
-Embed the production URL on Signal Command. Picks stay in the browser (`localStorage`); Pieces stay live via the API.
+The production URL and the Signal Command embed both give visitors access to **Past drafts** and Bonnie's drafting controls.
+
+Use **Add options** on a picker section to append candidates to that section. Drag a Piece's **Move** control to another section to queue a rewrite, or open **Move** and choose the destination. Bonnie protects kept Pieces and the saved draft while processing these requests. Picks stay in browser storage and Pieces stay live via the API.

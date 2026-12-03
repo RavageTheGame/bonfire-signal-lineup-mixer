@@ -230,7 +230,6 @@ export default function MixerPage() {
   const legacyLineup = useRef<LineupState | null>(null);
   const issueSavePending = useRef(false);
   const generationQueuePending = useRef(false);
-  const editorKey = useRef("");
   const onBodyEditingChange = useCallback((pieceId: string, editing: boolean) => {
     if (editing) {
       if (!editingPieceIds.current.has(pieceId)) localRevision.current += 1;
@@ -482,7 +481,6 @@ export default function MixerPage() {
     issueId: issue.id,
     available: canQueueScopedGeneration,
     blocked: scopedGenerationBlocked,
-    editorKey,
     onQueueChange,
   });
 
@@ -751,7 +749,6 @@ export default function MixerPage() {
 
       <IssueDraftControls
         issueId={issue.id}
-        editorKey={editorKey}
         issueTitle={issueTitle}
         issueUrl={issue.url}
         generationStatus={generationStatus}
@@ -798,14 +795,15 @@ export default function MixerPage() {
             <span>Keep is separate from partner approval.</span>
           </div>
           <div className="controls" ref={controlsRef}>
-            {!candidates.length ? (
+            {!candidates.length && !canQueueScopedGeneration ? (
               <div className="empty-data">No Pieces loaded yet. Waiting on live Notion sync…</div>
             ) : (
               sections.map((section) => {
                 const options = bySection(section.key);
                 const isOpen = openSections[section.key];
                 return (
-                  <div className={`section-card ${isOpen ? "is-open" : ""}`} data-section={section.key} data-refresh-anchor={section.key} key={section.key}>
+                  <div className={`section-card ${isOpen ? "is-open" : ""} ${scopedGeneration.dropTarget === section.key ? "is-drop-target" : ""}`}
+                    data-section={section.key} data-refresh-anchor={section.key} key={section.key} {...scopedGeneration.dropHandlers(section.key)}>
                     <div className="section-header">
                       <button
                         type="button"
@@ -822,8 +820,8 @@ export default function MixerPage() {
                       </button>
                       {canQueueScopedGeneration ? (
                         <button type="button" className="decision-action section-generate" disabled={scopedGenerationBlocked}
-                          aria-label={`Regenerate options for ${section.title}`}
-                          onClick={() => scopedGeneration.regenerateSection(section.key)}>Regenerate</button>
+                          aria-label={`Add options for ${section.title}`}
+                          onClick={() => scopedGeneration.addOptions(section.key)}>Add options</button>
                       ) : null}
                     </div>
                     {!isOpen ? (
@@ -912,9 +910,10 @@ export default function MixerPage() {
                                   </>
                                 )}
                                 {canQueueScopedGeneration ? (
-                                  <button type="button" className="decision-action" disabled={scopedGenerationBlocked}
-                                    aria-label={`Move and rewrite ${item.title}`}
-                                    onClick={() => scopedGeneration.movePiece(item)}>Move</button>
+                                  <button type="button" className="decision-action piece-move" disabled={scopedGenerationBlocked}
+                                    aria-label={`Move and rewrite ${item.title}`} title="Drag to a section or choose a destination"
+                                    draggable={!scopedGenerationBlocked} onDragStart={(event) => scopedGeneration.startDrag(event, item)}
+                                    onDragEnd={scopedGeneration.endDrag} onClick={() => scopedGeneration.openMove(item)}>Move</button>
                                 ) : null}
                                 {decisionWrites[item.id] ? <span className="decision-saving" role="status">Saving…</span> : null}
                               </div>
@@ -930,6 +929,7 @@ export default function MixerPage() {
               })
             )}
           </div>
+          {scopedGeneration.notice ? <div className="scoped-generation-feedback">{scopedGeneration.notice}</div> : null}
           <div className="actions">
             <button type="button" className="action" disabled={!draftLineup || editingCount > 0 || decisionSaving || issueSaving}
               onClick={() => {
